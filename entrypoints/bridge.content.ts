@@ -1,15 +1,18 @@
 import { browser } from 'wxt/browser';
 
-const ALLOWED_ORIGINS = ['http://localhost:3000', 'https://screentrack.app'];
+// Origins of the ScreenTrack web dashboard that may request a history import.
+// Add your deployed dashboard origin here once it is hosted, e.g.
+// 'https://your-app.vercel.app'. Keep this list narrow: any page on an allowed
+// origin can trigger the IMPORT_HISTORY message.
+const ALLOWED_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
 /** Only accept messages from the trusted web app origins this script is injected into. */
 function isAllowedOrigin(origin: string): boolean {
-  if (ALLOWED_ORIGINS.includes(origin)) return true;
-  return /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.screentrack\.app$/.test(origin);
+  return ALLOWED_ORIGINS.includes(origin);
 }
 
 export default defineContentScript({
-  matches: ['http://localhost:3000/*', 'https://*.screentrack.app/*'],
+  matches: ['http://localhost:3000/*', 'http://127.0.0.1:3000/*'],
 
   main() {
     window.addEventListener('message', (event) => {

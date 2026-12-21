@@ -825,7 +825,7 @@ export default function App() {
             label="API URL (Web Dashboard URL)"
             value={settings.apiUrl}
             onChange={(val) => updateSetting('apiUrl', val)}
-            placeholder="https://app.screentrack.app"
+            placeholder="https://your-dashboard.vercel.app"
           />
 
           <div className="flex items-center gap-2 text-xs">
