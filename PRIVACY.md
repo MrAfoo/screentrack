@@ -40,4 +40,5 @@ Incognito tracking is off by default and additionally requires you to enable "Al
 
 ## Contact
 
-Questions about this policy: support@screentrack.app
+Questions about this policy or the extension: open an issue at
+https://github.com/MrAfoo/screentrack/issues
