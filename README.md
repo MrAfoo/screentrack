@@ -57,6 +57,7 @@ A local-first browser extension that tracks the time you spend on websites, help
 ### 🔄 Optional sync
 - Connect a ScreenTrack dashboard to back up sessions, focus history, category overrides, domain overrides, and daily goals across devices.
 - Sync runs in batches, surfaces sign-in/expired-session issues in the UI, and retries network errors automatically.
+- Dashboard history retention: the **Free** plan keeps and shows **24 hours** and **2 days** of history; **Pro ($5/month)** unlocks **7-day** and **30-day** history (events are retained for up to 30 days on the dashboard). Local extension data is not affected by these tiers.
 
 ### 🔔 Notifications
 - Warns at 80% of a daily limit, alerts at 100%, notifies you when a focus session completes, and sends a weekly summary.
