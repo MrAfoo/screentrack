@@ -11,7 +11,9 @@ A local-first browser extension that tracks the time you spend on websites, help
 ![Vitest](https://img.shields.io/badge/tested%20with-Vitest-6e9f18)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> This repository contains the browser extension only. The optional ScreenTrack dashboard/API is maintained separately, but you can point the extension at any compatible API URL.
+> This repository contains the browser extension only. The optional ScreenTrack dashboard/API is maintained separately in a private repository, but you can point the extension at any compatible API URL.
+>
+> **Live dashboard:** https://screentrack-code.vercel.app · **Privacy policy:** https://screentrack-code.vercel.app/privacy · **Issues:** https://github.com/MrAfoo/screentrack/issues
 
 ---
 
@@ -116,7 +118,7 @@ ScreenTrack is built to work without an account and without a server.
 - **When connected to sync:** the extension sends visited domain names, session timestamps, active durations, focus sessions, and limit-related rules to the API URL you configure over HTTPS.
 - **Your data, your call:** export everything as JSON (token excluded) or wipe all local tracking data from Settings.
 
-Read the full [Privacy Policy](PRIVACY.md).
+Read the full [Privacy Policy](PRIVACY.md) — also hosted at https://screentrack-code.vercel.app/privacy.
 
 ---
 

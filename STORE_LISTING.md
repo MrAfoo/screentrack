@@ -44,7 +44,7 @@ ScreenTrack tracks how long you spend on websites and helps you limit or block d
 - **Data collected:** Web history (site hostnames, timestamps, durations); Authentication information (auth token only when the user connects an account).
 - **Data usage:** App functionality only. Not sold, not used for advertising, not used for creditworthiness/lending.
 - **Data transmission:** Encrypted (HTTPS) when syncing to the user-configured API URL.
-- **Privacy policy URL:** `https://github.com/MrAfoo/screentrack/blob/main/PRIVACY.md` (or host `PRIVACY.md` on your own domain).
+- **Privacy policy URL:** `https://screentrack-code.vercel.app/privacy` (source: `PRIVACY.md`).
 - **Limited Use:** affirm compliance with the Chrome Web Store User Data Policy, including Limited Use requirements.
 
 ## Assets checklist
@@ -52,9 +52,9 @@ ScreenTrack tracks how long you spend on websites and helps you limit or block d
 - [ ] Extension icon 128×128 (`public/icon/icon-128.png`)
 - [ ] 1–5 screenshots, 1280×800 (popup, focus session, blocked page, settings)
 - [ ] Small promo tile 440×280
-- [ ] Privacy policy publicly hosted (`https://github.com/MrAfoo/screentrack/blob/main/PRIVACY.md`)
+- [ ] Privacy policy publicly hosted (`https://screentrack-code.vercel.app/privacy`)
 - [ ] Support URL (`https://github.com/MrAfoo/screentrack/issues`)
-- [ ] Homepage URL (set a live site, or use `https://github.com/MrAfoo/screentrack`)
+- [ ] Homepage URL (`https://screentrack-code.vercel.app`)
 
 ## Release checklist
 
