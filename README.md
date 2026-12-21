@@ -9,6 +9,7 @@ A local-first browser extension that tracks the time you spend on websites, help
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6)
 ![Vitest](https://img.shields.io/badge/tested%20with-Vitest-6e9f18)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 > This repository contains the browser extension only. The optional ScreenTrack dashboard/API is maintained separately, but you can point the extension at any compatible API URL.
 
@@ -208,4 +209,4 @@ Issues and pull requests are welcome. If you are changing tracking, blocking, or
 
 ## License
 
-No license has been chosen yet. Until a license file is added, all rights are reserved by the author. If you would like to use this code under a specific license, please open an issue.
+[MIT](LICENSE) © 2026 MrAfoo
