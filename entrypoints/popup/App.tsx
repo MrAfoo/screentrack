@@ -132,7 +132,8 @@ export default function App() {
   const openHome = async () => {
     const base = settings?.apiUrl?.replace(/\/+$/, '');
     if (base) {
-      await browser.tabs.create({ url: base });
+      const dashboardUrl = /\/dashboard$/.test(base) ? base : `${base}/dashboard`;
+      await browser.tabs.create({ url: dashboardUrl });
     } else {
       await browser.runtime.openOptionsPage();
     }
@@ -232,16 +233,6 @@ export default function App() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
           </button>
-          <button
-            onClick={openHome}
-            className="p-1 hover:bg-surface-800 rounded-md text-surface-400 hover:text-white transition-colors cursor-pointer"
-            title={settings?.apiUrl ? 'Open Dashboard' : 'Open Settings to connect a dashboard'}
-            aria-label="Open Dashboard"
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
-            </svg>
-          </button>
         </div>
       </div>
 
@@ -256,8 +247,25 @@ export default function App() {
       {/* Incognito banner */}
       <IncognitoBanner />
 
-      {/* Focus Mode Panel */}
-      <FocusPanel />
+      {/* Dashboard + Focus Mode actions */}
+      <div className="mt-3 mb-4 space-y-2">
+        <button
+          type="button"
+          onClick={openHome}
+          className="w-full flex items-center justify-between p-3 bg-accent-500/10 border border-accent-500/30 rounded-xl hover:bg-accent-500/20 transition-colors group cursor-pointer"
+          title={settings?.apiUrl ? 'Open the ScreenTrack dashboard in a new tab' : 'Open Settings to connect a dashboard'}
+        >
+          <span className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-accent-400" />
+            <span className="text-sm font-semibold text-white">Open Dashboard</span>
+          </span>
+          <svg className="w-4 h-4 text-accent-300 transition-transform group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H17.25C17.6642 6 18 6.33579 18 6.75V10.5M17.25 6.75L10.5 13.5M6 7.5H5.25C4.00736 7.5 3 8.50736 3 9.75V17.25C3 18.4926 4.00736 19.5 5.25 19.5H12.75C13.9926 19.5 15 18.4926 15 17.25V16.5" />
+          </svg>
+        </button>
+
+        <FocusPanel />
+      </div>
 
       {/* Total time hero */}
       <div className="mt-2 mb-4 py-3 rounded-xl bg-gradient-to-br from-surface-900 via-surface-800/80 to-surface-900

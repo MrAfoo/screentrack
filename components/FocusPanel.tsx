@@ -128,7 +128,7 @@ export function FocusPanel() {
   };
 
   return (
-    <div ref={containerRef} className="mt-3 mb-4 bg-surface-900 border border-surface-700/50 rounded-xl overflow-hidden shadow-sm">
+    <div ref={containerRef} className="bg-surface-900 border border-surface-700/50 rounded-xl overflow-hidden shadow-sm">
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="w-full flex items-center justify-between p-3 hover:bg-surface-800/50 transition-colors"
