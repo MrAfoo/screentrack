@@ -132,8 +132,12 @@ export default function App() {
   const openHome = async () => {
     const base = settings?.apiUrl?.replace(/\/+$/, '');
     if (base) {
+      const hasAccount = Boolean(settings?.authToken || settings?.refreshToken);
       const dashboardUrl = /\/dashboard$/.test(base) ? base : `${base}/dashboard`;
-      await browser.tabs.create({ url: dashboardUrl });
+      // Signed-out users should land on the marketing homepage so they can
+      // sign in, not on an empty dashboard.
+      const target = hasAccount ? dashboardUrl : base.replace(/\/dashboard$/, '');
+      await browser.tabs.create({ url: target });
     } else {
       await browser.runtime.openOptionsPage();
     }
@@ -253,7 +257,11 @@ export default function App() {
           type="button"
           onClick={openHome}
           className="w-full flex items-center justify-between p-3 bg-accent-500/10 border border-accent-500/30 rounded-xl hover:bg-accent-500/20 transition-colors group cursor-pointer"
-          title={settings?.apiUrl ? 'Open the ScreenTrack dashboard in a new tab' : 'Open Settings to connect a dashboard'}
+          title={
+            settings?.authToken || settings?.refreshToken
+              ? 'Open the ScreenTrack dashboard in a new tab'
+              : 'Open the ScreenTrack homepage to sign in'
+          }
         >
           <span className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-accent-400" />
