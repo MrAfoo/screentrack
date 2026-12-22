@@ -1,5 +1,5 @@
 // ============================================================
-// Sync engine — batches unsynced sessions and POSTs to backend
+// Sync engine - batches unsynced sessions and POSTs to backend
 // ============================================================
 
 import {
@@ -13,6 +13,7 @@ import {
   getUnsyncedSessions,
   markSessionsSynced,
   getSettings,
+  updateSettings,
   getUnsyncedFocusSessions,
   markFocusSessionsSynced,
   saveDomainOverrides,
@@ -24,7 +25,138 @@ import {
 /** Maximum events per POST request */
 const BATCH_SIZE = 100;
 
+/** Refresh the access token this long before it expires */
+const TOKEN_REFRESH_MARGIN_MS = 60_000;
+
 type SendOutcome = 'ok' | 'auth_error' | 'retry';
+
+type AuthorizedFetchResult =
+  | { ok: true; response: Response }
+  | { ok: false; error: 'network' | 'no_token' };
+
+let refreshPromise: Promise<string | null> | null = null;
+
+/**
+ * Exchange the stored Supabase refresh token for a new access token via the
+ * backend. Returns null when the refresh token is missing, invalid/expired, or
+ * the request fails; callers then surface an auth error so the user reconnects.
+ */
+async function refreshAccessToken(settings: Settings): Promise<string | null> {
+  if (!settings.refreshToken) return null;
+
+  try {
+    const base = settings.apiUrl.replace(/\/+$/, '');
+    const response = await fetch(`${base}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: settings.refreshToken }),
+    });
+
+    if (!response.ok) {
+      console.warn('[ScreenTrack Sync] Token refresh failed:', response.status);
+      return null;
+    }
+
+    const data = await response.json();
+    if (!data?.access_token) return null;
+
+    const tokenExpiresAt =
+      typeof data.expires_at === 'number' && data.expires_at > 0
+        ? data.expires_at * 1000
+        : Date.now() + (Number(data.expires_in) || 3600) * 1000;
+
+    await updateSettings({
+      authToken: data.access_token,
+      refreshToken:
+        typeof data.refresh_token === 'string' && data.refresh_token
+          ? data.refresh_token
+          : settings.refreshToken,
+      tokenExpiresAt,
+    });
+
+    return data.access_token as string;
+  } catch (err) {
+    console.error('[ScreenTrack Sync] Network error refreshing token:', err);
+    return null;
+  }
+}
+
+/**
+ * Returns a usable access token, refreshing it when it is missing, close to
+ * expiry, or when `forceRefresh` is true (e.g. after a 401). Returns null if no
+ * token can be obtained.
+ */
+export async function getValidAuthToken(forceRefresh = false): Promise<string | null> {
+  const settings = await getSettings();
+  if (!settings.authToken && !settings.refreshToken) return null;
+
+  // Legacy sessions without a refresh token keep their old behavior.
+  if (!settings.refreshToken) return settings.authToken || null;
+
+  const expiring =
+    settings.tokenExpiresAt > 0 &&
+    Date.now() >= settings.tokenExpiresAt - TOKEN_REFRESH_MARGIN_MS;
+  const missing = !settings.authToken;
+
+  if (!forceRefresh && !expiring && !missing) {
+    return settings.authToken;
+  }
+
+  if (!refreshPromise) {
+    refreshPromise = refreshAccessToken(settings).finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
+/**
+ * Fetch an API path with a valid bearer token. On 401/403 it refreshes the
+ * token once and retries; if refresh is impossible the final 401 response is
+ * returned so callers can mark the sync as auth_error.
+ */
+export async function authorizedFetch(
+  settings: Settings,
+  path: string,
+  init: RequestInit = {},
+): Promise<AuthorizedFetchResult> {
+  const base = settings.apiUrl.replace(/\/+$/, '');
+  const url = `${base}${path}`;
+
+  const token = await getValidAuthToken();
+  if (!token) return { ok: false, error: 'no_token' };
+
+  const requestWith = (accessToken: string) =>
+    fetch(url, {
+      ...init,
+      headers: {
+        ...((init.headers as Record<string, string> | undefined) || {}),
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+  let response: Response;
+  try {
+    response = await requestWith(token);
+  } catch (err) {
+    console.error('[ScreenTrack Sync] Network error:', err);
+    return { ok: false, error: 'network' };
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    const refreshed = await getValidAuthToken(true);
+    if (refreshed && refreshed !== token) {
+      try {
+        response = await requestWith(refreshed);
+      } catch (err) {
+        console.error('[ScreenTrack Sync] Network error after token refresh:', err);
+        return { ok: false, error: 'network' };
+      }
+    }
+  }
+
+  return { ok: true, response };
+}
 
 /**
  * Convert a local TrackingSession to the backend API's UsageEvent shape.
@@ -57,16 +189,10 @@ function toFocusSessionEvent(session: CompletedFocusSession): FocusSessionEvent 
   };
 }
 
-function authHeaders(settings: Settings): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${settings.authToken}`,
-    'X-Device-Id': settings.deviceId,
-  };
-}
-
 function isSyncConfigured(settings: Settings): boolean {
-  return Boolean(settings.syncEnabled && settings.apiUrl && settings.authToken);
+  return Boolean(
+    settings.syncEnabled && settings.apiUrl && (settings.authToken || settings.refreshToken),
+  );
 }
 
 /**
@@ -81,17 +207,24 @@ async function sendEventBatch(
 ): Promise<{ synced: number; outcome: SendOutcome }> {
   if (sessions.length === 0) return { synced: 0, outcome: 'ok' };
 
-  let response: Response;
-  try {
-    response = await fetch(`${settings.apiUrl}/api/events`, {
-      method: 'POST',
-      headers: authHeaders(settings),
-      body: JSON.stringify({ events: sessions.map((s) => toUsageEvent(s, settings.deviceId)) }),
-    });
-  } catch (err) {
-    console.error('[ScreenTrack Sync] Network error syncing events:', err);
-    return { synced: 0, outcome: 'retry' };
+  const result = await authorizedFetch(settings, '/api/events', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Device-Id': settings.deviceId,
+    },
+    body: JSON.stringify({ events: sessions.map((s) => toUsageEvent(s, settings.deviceId)) }),
+  });
+
+  if (!result.ok) {
+    if (result.error === 'network') {
+      return { synced: 0, outcome: 'retry' };
+    }
+    console.error('[ScreenTrack Sync] No valid auth token available');
+    return { synced: 0, outcome: 'auth_error' };
   }
+
+  const response = result.response;
 
   if (response.ok) {
     await markSessionsSynced(new Set(sessions.map((s) => s.id)));
@@ -195,18 +328,23 @@ export async function syncFocusSessions(): Promise<number> {
   for (let i = 0; i < unsynced.length; i += BATCH_SIZE) {
     const batch = unsynced.slice(i, i + BATCH_SIZE);
 
-    let response: Response;
-    try {
-      response = await fetch(`${settings.apiUrl}/api/focus-sessions`, {
-        method: 'POST',
-        headers: authHeaders(settings),
-        body: JSON.stringify({ sessions: batch.map(toFocusSessionEvent) }),
-      });
-    } catch (err) {
-      console.error('[ScreenTrack Sync] Network error syncing focus sessions:', err);
+    const result = await authorizedFetch(settings, '/api/focus-sessions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Device-Id': settings.deviceId,
+      },
+      body: JSON.stringify({ sessions: batch.map(toFocusSessionEvent) }),
+    });
+
+    if (!result.ok) {
+      if (result.error === 'no_token') {
+        await setSyncStatus({ state: 'auth_error', message: 'Your session has expired. Reconnect in Settings.' });
+      }
       return totalSynced > 0 ? totalSynced : -1;
     }
 
+    const response = result.response;
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) {
         await setSyncStatus({ state: 'auth_error', message: 'Your session has expired. Reconnect in Settings.' });
@@ -235,13 +373,18 @@ export async function fetchDomainOverrides(): Promise<void> {
   }
 
   try {
-    const response = await fetch(`${settings.apiUrl}/api/categories`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${settings.authToken}`,
-      },
-    });
+    const result = await authorizedFetch(settings, '/api/categories', { method: 'GET' });
 
+    if (!result.ok) {
+      if (result.error === 'no_token') {
+        await setSyncStatus({ state: 'auth_error', message: 'Your session has expired. Reconnect in Settings.' });
+      } else {
+        console.error('[ScreenTrack Sync] Network error fetching domain overrides');
+      }
+      return;
+    }
+
+    const response = result.response;
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) {
         await setSyncStatus({ state: 'auth_error', message: 'Your session has expired. Reconnect in Settings.' });
@@ -282,13 +425,18 @@ export async function fetchDailyGoals(): Promise<void> {
   }
 
   try {
-    const response = await fetch(`${settings.apiUrl}/api/goals`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${settings.authToken}`,
-      },
-    });
+    const result = await authorizedFetch(settings, '/api/goals', { method: 'GET' });
 
+    if (!result.ok) {
+      if (result.error === 'no_token') {
+        await setSyncStatus({ state: 'auth_error', message: 'Your session has expired. Reconnect in Settings.' });
+      } else {
+        console.error('[ScreenTrack Sync] Network error fetching daily goals');
+      }
+      return;
+    }
+
+    const response = result.response;
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) {
         await setSyncStatus({ state: 'auth_error', message: 'Your session has expired. Reconnect in Settings.' });

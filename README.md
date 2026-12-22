@@ -51,16 +51,20 @@ A local-first browser extension that tracks the time you spend on websites, help
 ### 🔒 Privacy controls
 - **Strict mode**: disables the 5-minute override entirely.
 - **Incognito tracking** is off by default and opt-in (requires “Allow in Incognito” in your browser).
-- **Export** your data as JSON (your authentication token is never included) and **clear all data** at any time.
+- **Export** your data as JSON (authentication tokens are never included) and **clear all data** at any time.
 - **Import browser history** (one-time, last 7 days) only runs after you explicitly grant the optional `history` permission.
 
 ### 🔄 Optional sync
 - Connect a ScreenTrack dashboard to back up sessions, focus history, category overrides, domain overrides, and daily goals across devices.
-- Sync runs in batches, surfaces sign-in/expired-session issues in the UI, and retries network errors automatically.
-- Dashboard history retention: the **Free** plan keeps and shows **24 hours** and **2 days** of history; **Pro ($5/month)** unlocks **7-day** and **30-day** history (events are retained for up to 30 days on the dashboard). Local extension data is not affected by these tiers.
+- Sign in with the same Google account in the dashboard and in **Settings → Sync → Connect account**; the order does not matter, but using a different Google account in each place creates a separate user.
+- Sync runs in batches of 100 events, surfaces sign-in/expired-session issues in the UI, retries network errors automatically, and renews the ~1 hour access token automatically using a stored refresh token (no hourly re-login).
+- New accounts get a **5-day Pro trial** (no card required). After the trial, the account falls back to **Free** and keeps working:
+  - **Free:** dashboard history views for **24 hours** and **2 days**; server keeps synced events for 48 hours.
+  - **Pro ($5/month or $48/year):** unlocks **7-day** and **30-day** history views and up to 30 days of server retention.
+  - The 7d/30d buttons show a lock and open the pricing modal on Free; the dashboard itself stays usable. Local extension data is not affected by these tiers.
 
 ### 🔔 Notifications
-- Warns at 80% of a daily limit, alerts at 100%, notifies you when a focus session completes, and sends a weekly summary.
+- Warns at 80% of a daily limit, alerts at 100%, notifies you when a focus session completes, and shows a weekly summary notification. The optional dashboard can also email weekly Pro summaries when Resend is configured.
 
 ---
 
@@ -117,7 +121,7 @@ ScreenTrack is built to work without an account and without a server.
 - **Stored locally:** tracked sessions, settings, limits, schedules, focus sessions, and sync status live in `chrome.storage.local` / `chrome.storage.session`.
 - **Never collected:** no analytics, no telemetry, no advertising identifiers, no page content, no keystrokes, no form data.
 - **When connected to sync:** the extension sends visited domain names, session timestamps, active durations, focus sessions, and limit-related rules to the API URL you configure over HTTPS.
-- **Your data, your call:** export everything as JSON (token excluded) or wipe all local tracking data from Settings.
+- **Your data, your call:** export everything as JSON (authentication tokens excluded) or wipe all local tracking data from Settings. Disconnecting your account clears the stored access and refresh tokens.
 
 Read the full [Privacy Policy](PRIVACY.md) — also hosted at https://screentrack-code.vercel.app/privacy.
 
@@ -134,7 +138,7 @@ Read the full [Privacy Policy](PRIVACY.md) — also hosted at https://screentrac
 | `notifications` | Yes | Limit warnings, focus completion, and weekly summaries. |
 | `<all_urls>` (host) | Yes | Measure interaction on tracked pages and redirect blocked sites. |
 | `history` | Optional | Requested only when you click **Import browser history**. |
-| `identity` | Optional (Chrome/Chromium) | Requested only when you click **Connect** for Google sign-in. |
+| `identity` | Optional on Chrome/Edge/Brave; required on Firefox | Requested on demand when you click **Connect with Google** on Chromium. Firefox does not allow `identity` in `optional_permissions`, so it is listed in `permissions` there. |
 
 No permission is requested silently; optional permissions are asked for from the Settings button that needs them.
 
@@ -179,6 +183,7 @@ No permission is requested silently; optional permissions are asked for from the
 - All background state mutations and local storage read-modify-writes are serialized through promise queues to prevent race conditions.
 - Daily usage is accumulated for both the exact hostname and its registrable root, so limits match subdomains.
 - Sync batches events (100 per request), isolates rejected 4xx events so a bad record cannot wedge the queue, and reports 401/403 as a reconnect prompt.
+- Access and refresh tokens are stored in `chrome.storage.local` under the settings key; exported JSON redacts both. The background worker refreshes an expiring access token before syncing and retries once after a 401, so the 1-hour Supabase JWT lifetime does not interrupt sync.
 
 ---
 

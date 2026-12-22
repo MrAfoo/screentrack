@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { browser } from 'wxt/browser';
 import {
   getSettings,
-  saveSettings,
+  updateSettings,
   clearAllSessions,
   getAllSessions,
   getDomainOverrides,
@@ -211,12 +211,10 @@ export default function App() {
   // Auto-save when settings change (debounced feel via flash)
   const updateSetting = useCallback(
     async <K extends keyof Settings>(key: K, value: Settings[K]) => {
-      const prev = settingsRef.current;
-      if (!prev) return;
-      const updated = { ...prev, [key]: value };
+      if (!settingsRef.current) return;
+      const updated = await updateSettings({ [key]: value } as Pick<Settings, K>);
       settingsRef.current = updated;
       setSettings(updated);
-      await saveSettings(updated);
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     },
@@ -235,11 +233,13 @@ export default function App() {
 
   const handleExportData = async () => {
     const all = (await browser.storage.local.get(null)) as Record<string, any>;
-    // Never export the auth token
+    // Never export auth credentials (access token, refresh token, expiry)
     if (all[STORAGE_KEYS.SETTINGS] && typeof all[STORAGE_KEYS.SETTINGS] === 'object') {
       all[STORAGE_KEYS.SETTINGS] = {
         ...(all[STORAGE_KEYS.SETTINGS] as Record<string, unknown>),
         authToken: '',
+        refreshToken: '',
+        tokenExpiresAt: 0,
       };
     }
     const blob = new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' });
@@ -291,12 +291,26 @@ export default function App() {
       const url = new URL(redirectUri);
       const hashParams = new URLSearchParams(url.hash.substring(1));
       const accessToken = hashParams.get('access_token') || url.searchParams.get('access_token');
+      const refreshToken = hashParams.get('refresh_token') || url.searchParams.get('refresh_token') || '';
+      const expiresIn = Number(hashParams.get('expires_in') || url.searchParams.get('expires_in') || 0);
+      const expiresAt = Number(hashParams.get('expires_at') || url.searchParams.get('expires_at') || 0);
 
       if (!accessToken) {
         throw new Error('No access token returned from auth flow');
       }
 
-      await updateSetting('authToken', accessToken);
+      const tokenExpiresAt =
+        expiresAt > 0 ? expiresAt * 1000 : expiresIn > 0 ? Date.now() + expiresIn * 1000 : 0;
+
+      // Persist tokens together so the background worker can refresh the
+      // ~1 hour Supabase access token without asking the user to reconnect.
+      const updated = await updateSettings({
+        authToken: accessToken,
+        refreshToken,
+        tokenExpiresAt,
+      });
+      settingsRef.current = updated;
+      setSettings(updated);
       await setSyncStatus({ state: 'disconnected' });
       setSyncStatus({ state: 'disconnected' });
     } catch (err: any) {
@@ -310,7 +324,13 @@ export default function App() {
 
   const handleDisconnect = async () => {
     setAuthError('');
-    await updateSetting('authToken', '');
+    const updated = await updateSettings({
+      authToken: '',
+      refreshToken: '',
+      tokenExpiresAt: 0,
+    });
+    settingsRef.current = updated;
+    setSettings(updated);
     await setSyncStatus({ state: 'disconnected' });
     setSyncStatus({ state: 'disconnected' });
   };
@@ -450,7 +470,7 @@ export default function App() {
     );
   }
 
-  const syncConfigured = Boolean(settings.syncEnabled && settings.apiUrl && settings.authToken);
+  const syncConfigured = Boolean(settings.syncEnabled && settings.apiUrl && (settings.authToken || settings.refreshToken));
   const syncIndicator = !syncConfigured
     ? { label: 'Not connected', color: 'text-surface-400', dot: 'bg-surface-500' }
     : syncStatus.state === 'auth_error'
@@ -842,7 +862,7 @@ export default function App() {
 
           <div>
             <label className="block text-xs font-medium text-surface-300 mb-1.5">Authentication</label>
-            {settings.authToken ? (
+            {settings.authToken || settings.refreshToken ? (
               <div className="flex items-center justify-between bg-surface-800/80 border border-surface-700/50 px-3 py-2 rounded-lg">
                 <span className="text-sm text-green-400 flex items-center gap-2">
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

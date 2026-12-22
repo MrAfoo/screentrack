@@ -45,7 +45,7 @@ import {
   getScheduleRules,
   getSyncStatus,
 } from '@/utils/storage';
-import { runAllSyncTasks, fetchDomainOverrides, fetchDailyGoals } from '@/utils/sync';
+import { runAllSyncTasks, fetchDomainOverrides, fetchDailyGoals, authorizedFetch } from '@/utils/sync';
 import { getCategory } from '@/utils/categories';
 import { domainMatchesTarget, getDomainVariants } from '@/utils/domain';
 import { isRuleActiveAt, doesRuleBlock } from '@/utils/schedule';
@@ -482,15 +482,15 @@ export default defineBackground(() => {
 
     // Try to sync it to the backend immediately
     try {
-      if (settings.apiUrl && settings.authToken) {
-        await fetch(`${settings.apiUrl}/api/limits`, {
+      if (settings.apiUrl && (settings.authToken || settings.refreshToken)) {
+        const result = await authorizedFetch(settings, '/api/limits', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${settings.authToken}`,
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ domain }),
         });
+        if (!result.ok) {
+          console.warn('[ScreenTrack] Failed to sync override to backend:', result.error);
+        }
       }
     } catch (err) {
       console.warn('[ScreenTrack] Failed to sync override to backend:', err);

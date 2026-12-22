@@ -9,7 +9,7 @@ ScreenTrack ("the extension") is a local-first browsing time tracker.
 - **Browsing activity**: the hostnames of sites you visit (e.g. `youtube.com`), session start/end timestamps, durations, interaction time, and whether a session occurred in an incognito window. Internal browser pages and non-HTTP(S) URLs are ignored.
 - **Optional browser history import**: if you explicitly click "Import browser history", the extension reads the last 7 days of history from your browser to estimate past visits. This happens only after you grant the optional "history" permission.
 - **Focus and limit rules**: focus sessions, daily limits, and scheduled blocks you configure, including any locally created limits.
-- **Account connection (optional)**: if you connect a ScreenTrack dashboard, an authentication token is stored locally in your browser and sent to the API URL you configure.
+- **Account connection (optional)**: if you connect a ScreenTrack dashboard, authentication tokens (a short-lived access token and a refresh token used to renew it) are stored locally in your browser and sent to the API URL you configure. The refresh token is sent only to that API URL's `/api/auth/refresh` endpoint.
 
 ## Where data is stored
 
@@ -21,7 +21,7 @@ Only if you configure an API URL and connect an account, the extension sends vis
 
 ## Data retention and deletion
 
-You can export your local data as JSON (authentication token excluded) and delete all tracking data at any time from **Settings → Data**. Disconnecting your account removes the locally stored token. Data already synced to the ScreenTrack dashboard is retained for up to 2 days on the Free plan and up to 30 days on the Pro plan ($5/month), then permanently deleted on a daily schedule. That service's privacy policy (`https://screentrack-code.vercel.app/privacy`) and settings govern synced data.
+You can export your local data as JSON (authentication tokens excluded) and delete all tracking data at any time from **Settings → Data**. Disconnecting your account removes the locally stored access and refresh tokens. Data already synced to the ScreenTrack dashboard is retained for up to 2 days (48 hours) on the Free plan and up to 30 days on the Pro plan ($5/month or $48/year), then permanently deleted on a daily schedule. That service's privacy policy (`https://screentrack-code.vercel.app/privacy`) and settings govern synced data.
 
 ## Incognito browsing
 
@@ -35,7 +35,7 @@ Incognito tracking is off by default and additionally requires you to enable "Al
 - `alarms`: periodic session saving and focus timers
 - `notifications`: limit and focus alerts
 - `history` (optional, on demand): one-time history import
-- `identity` (optional, on demand): account sign-in
+- `identity` (optional on Chromium, required at install on Firefox): account sign-in
 - `<all_urls>` host access: page interaction measurement and blocking
 
 ## Contact

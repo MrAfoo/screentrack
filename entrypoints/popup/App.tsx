@@ -53,7 +53,7 @@ function formatElapsed(ms: number): string {
 }
 
 function isSyncConfigured(settings: Settings | null): boolean {
-  return Boolean(settings?.syncEnabled && settings?.apiUrl && settings?.authToken);
+  return Boolean(settings?.syncEnabled && settings?.apiUrl && (settings?.authToken || settings?.refreshToken));
 }
 
 export default function App() {

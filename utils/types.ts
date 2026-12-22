@@ -36,8 +36,12 @@ export interface Settings {
   syncEnabled: boolean;
   /** Backend API URL for syncing events */
   apiUrl: string;
-  /** Auth token sent with sync requests */
+  /** Auth access token sent with sync requests */
   authToken: string;
+  /** Refresh token used to renew authToken without asking the user to reconnect */
+  refreshToken: string;
+  /** Epoch ms when authToken expires (0 when unknown, e.g. legacy tokens) */
+  tokenExpiresAt: number;
   /** Unique device identifier (auto-generated UUID on first install) */
   deviceId: string;
   /** Notify at 80% limit threshold (default: true) */
@@ -155,6 +159,8 @@ export const DEFAULT_SETTINGS: Settings = {
   syncEnabled: true,
   apiUrl: 'https://screentrack-code.vercel.app',
   authToken: '',
+  refreshToken: '',
+  tokenExpiresAt: 0,
   deviceId: '',
   notify80Percent: true,
   notify100Percent: true,

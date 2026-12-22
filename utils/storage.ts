@@ -99,6 +99,21 @@ export async function saveSettings(settings: Settings): Promise<void> {
   await browser.storage.local.set({ [STORAGE_KEYS.SETTINGS]: settings });
 }
 
+/**
+ * Merge a partial update into the stored settings using the storage queue, so
+ * updates from the background worker (e.g. token refresh) and the options page
+ * cannot overwrite each other. Returns the merged settings.
+ */
+export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+  return enqueueStorage(async () => {
+    const result = await browser.storage.local.get(STORAGE_KEYS.SETTINGS);
+    const stored = (result[STORAGE_KEYS.SETTINGS] as Partial<Settings> | undefined) || {};
+    const updated: Settings = { ...DEFAULT_SETTINGS, ...stored, ...patch };
+    await browser.storage.local.set({ [STORAGE_KEYS.SETTINGS]: updated });
+    return updated;
+  });
+}
+
 // ---- Sessions ----
 
 /** Save a completed session, appending it to the day's session list */
