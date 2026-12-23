@@ -299,6 +299,17 @@ export default function App() {
         throw new Error('No access token returned from auth flow');
       }
 
+      // A fresh OAuth connection must reset the server-side 30-day inactivity
+      // clock before the first sync attempt; otherwise a returning user who was
+      // inactive for 30+ days would be rejected again.
+      const activityRes = await fetch(`${base}/api/auth/activity`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!activityRes.ok) {
+        throw new Error('Could not activate your session. Please try connecting again.');
+      }
+
       const tokenExpiresAt =
         expiresAt > 0 ? expiresAt * 1000 : expiresIn > 0 ? Date.now() + expiresIn * 1000 : 0;
 

@@ -57,7 +57,7 @@ A local-first browser extension that tracks the time you spend on websites, help
 ### 🔄 Optional sync
 - Connect a ScreenTrack dashboard to back up sessions, focus history, category overrides, domain overrides, and daily goals across devices.
 - Sign in with the same Google account in the dashboard and in **Settings → Sync → Connect account**; the order does not matter, but using a different Google account in each place creates a separate user.
-- Sync runs in batches of 100 events, surfaces sign-in/expired-session issues in the UI, retries network errors automatically, and renews the ~1 hour access token automatically using a stored refresh token (no hourly re-login).
+- Sync runs in batches of 100 events, surfaces sign-in/expired-session issues in the UI, retries network errors automatically, and renews the ~1 hour access token automatically using a stored refresh token (no hourly re-login). Sessions expire after **30 days without app/extension activity**; reconnect from **Settings → Account** to start a fresh session (token refresh alone does not count as activity).
 - New accounts get a **5-day Pro trial** (no card required). After the trial, the account falls back to **Free** and keeps working:
   - **Free:** dashboard history views for **24 hours** and **2 days**; server keeps synced events for 48 hours.
   - **Pro ($5/month or $48/year):** unlocks **7-day** and **30-day** history views and up to 30 days of server retention.
