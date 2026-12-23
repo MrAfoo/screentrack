@@ -157,7 +157,7 @@ export interface TrackingStateResponse {
 export const DEFAULT_SETTINGS: Settings = {
   trackIncognito: false,
   syncEnabled: true,
-  apiUrl: 'https://screentrack-code.vercel.app',
+  apiUrl: 'https://screentrack-desktop.vercel.app',
   authToken: '',
   refreshToken: '',
   tokenExpiresAt: 0,

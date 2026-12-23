@@ -23,7 +23,7 @@ export default defineConfig({
         : ['tabs', 'idle', 'storage', 'alarms', 'notifications'],
       optional_permissions: isFirefox ? ['history'] : ['history', 'identity'],
       host_permissions: ['<all_urls>'],
-      homepage_url: 'https://screentrack-code.vercel.app',
+      homepage_url: 'https://screentrack-desktop.vercel.app',
       minimum_chrome_version: '102',
       incognito: 'split' as const,
       icons: {

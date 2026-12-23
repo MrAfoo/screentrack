@@ -21,7 +21,7 @@ Only if you configure an API URL and connect an account, the extension sends vis
 
 ## Data retention and deletion
 
-You can export your local data as JSON (authentication tokens excluded) and delete all tracking data at any time from **Settings → Data**. Disconnecting your account removes the locally stored access and refresh tokens. Data already synced to the ScreenTrack dashboard is retained for up to 2 days (48 hours) on the Free plan and up to 30 days on the Pro plan ($5/month or $48/year), then permanently deleted on a daily schedule. That service's privacy policy (`https://screentrack-code.vercel.app/privacy`) and settings govern synced data.
+You can export your local data as JSON (authentication tokens excluded) and delete all tracking data at any time from **Settings → Data**. Disconnecting your account removes the locally stored access and refresh tokens. Data already synced to the ScreenTrack dashboard is retained for up to 2 days (48 hours) on the Free plan and up to 30 days on the Pro plan ($5/month or $48/year), then permanently deleted on a daily schedule. That service's privacy policy (`https://screentrack-desktop.vercel.app/privacy`) and settings govern synced data.
 
 ## Incognito browsing
 

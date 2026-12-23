@@ -7,6 +7,7 @@ const ALLOWED_ORIGINS = [
   'http://localhost:3000',
   'http://127.0.0.1:3000',
   'https://screentrack-code.vercel.app',
+  'https://screentrack-desktop.vercel.app',
 ];
 
 /** Only accept messages from the trusted web app origins this script is injected into. */
@@ -19,6 +20,7 @@ export default defineContentScript({
     'http://localhost:3000/*',
     'http://127.0.0.1:3000/*',
     'https://screentrack-code.vercel.app/*',
+    'https://screentrack-desktop.vercel.app/*',
   ],
 
   main() {
