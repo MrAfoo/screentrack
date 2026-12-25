@@ -586,8 +586,10 @@ export default defineBackground(() => {
     try {
       const settings = await getSettings();
       if (settings.apiUrl) {
-        const base = settings.apiUrl.replace(/\/+$/, '');
-        await browser.tabs.create({ url: `${base}/dashboard` });
+        // The site root handles both states: it shows the landing page for
+        // signed-out visitors and forwards signed-in users to the dashboard.
+        const base = settings.apiUrl.replace(/\/+$/, '').replace(/\/dashboard$/, '');
+        await browser.tabs.create({ url: base });
       } else {
         await browser.runtime.openOptionsPage();
       }

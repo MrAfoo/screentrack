@@ -463,11 +463,41 @@ export async function fetchDailyGoals(): Promise<void> {
 }
 
 /**
- * Run all sync tasks: Usage events, Focus Sessions, Domain Overrides, and Daily Goals
+ * Run all sync tasks: Usage events, Focus Sessions, Domain Overrides, and Daily Goals.
+ *
+ * Runs are serialized. Tab switches, alarm ticks, focus changes and popup
+ * actions can all kick off a sync at the same time; if two cycles read the
+ * same unsynced sessions before either marks them synced, those sessions get
+ * POSTed twice and the dashboard double-counts them. While a cycle is in
+ * flight, new callers coalesce into one follow-up pass so sessions saved
+ * during the current pass are still picked up immediately.
  */
-export async function runAllSyncTasks(): Promise<void> {
+let syncCyclePromise: Promise<void> | null = null;
+let syncCycleFollowUp = false;
+
+async function runAllSyncTasksOnce(): Promise<void> {
   await syncSessions();
   await syncFocusSessions();
   await fetchDomainOverrides();
   await fetchDailyGoals();
+}
+
+export function runAllSyncTasks(): Promise<void> {
+  if (syncCyclePromise) {
+    syncCycleFollowUp = true;
+    return syncCyclePromise;
+  }
+
+  syncCyclePromise = (async () => {
+    try {
+      do {
+        syncCycleFollowUp = false;
+        await runAllSyncTasksOnce();
+      } while (syncCycleFollowUp);
+    } finally {
+      syncCyclePromise = null;
+    }
+  })();
+
+  return syncCyclePromise;
 }
