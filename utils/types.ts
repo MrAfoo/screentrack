@@ -195,6 +195,9 @@ export const ALARM_NAMES = {
   WEEKLY_SUMMARY: 'screentrack_weekly_summary',
 } as const;
 
+/** Runtime message broadcast when the active Focus Mode session changes */
+export const FOCUS_STATE_CHANGED = 'FOCUS_STATE_CHANGED';
+
 /** URLs/protocols to skip tracking */
 export const SKIP_PROTOCOLS = [
   'chrome://',

@@ -12,6 +12,7 @@ export default defineContentScript({
     let lastActivityAt = 0;
     let lastTickAt = Date.now();
     let pendingActiveMs = 0;
+    let orphaned = false;
 
     const markActive = () => {
       lastActivityAt = Date.now();
@@ -29,14 +30,32 @@ export default defineContentScript({
       }
       lastTickAt = now;
 
+      if (orphaned) {
+        pendingActiveMs = 0;
+        return;
+      }
+
       if (pendingActiveMs >= 1000 || (force && pendingActiveMs > 0)) {
         const duration = pendingActiveMs / 1000;
         pendingActiveMs = 0;
-        browser.runtime
-          .sendMessage({ type: 'ACTIVITY_HEARTBEAT', duration })
-          .catch(() => {
-            // Service worker may be restarting; the next tick will retry.
-          });
+        try {
+          // After the extension is reloaded/updated, old content scripts keep
+          // running on already-open tabs with an invalidated runtime. Calling
+          // sendMessage then throws synchronously ("Extension context
+          // invalidated"); stop quietly instead of spamming the page console.
+          if (!browser.runtime?.id) {
+            orphaned = true;
+            return;
+          }
+          const result = browser.runtime.sendMessage({ type: 'ACTIVITY_HEARTBEAT', duration });
+          if (result && typeof result.catch === 'function') {
+            result.catch(() => {
+              orphaned = true;
+            });
+          }
+        } catch {
+          orphaned = true;
+        }
       }
     };
 

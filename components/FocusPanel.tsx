@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { browser } from 'wxt/browser';
-import { getActiveFocusSession, setActiveFocusSession, saveFocusSession } from '@/utils/storage';
+import {
+  getActiveFocusSession,
+  setActiveFocusSession,
+  saveFocusSession,
+} from '@/utils/storage';
 import { runAllSyncTasks } from '@/utils/sync';
-import { type ActiveFocusSession } from '@/utils/types';
-import { ALARM_NAMES } from '@/utils/types';
+import {
+  type ActiveFocusSession,
+  ALARM_NAMES,
+  STORAGE_KEYS,
+  FOCUS_STATE_CHANGED,
+} from '@/utils/types';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 
@@ -21,25 +29,62 @@ export function FocusPanel() {
   const categories = ['Work', 'Social', 'Entertainment', 'Shopping', 'News', 'Other'];
 
   useEffect(() => {
-    // Load initial state
-    getActiveFocusSession().then((session) => {
-      if (session && session.endsAt > Date.now()) {
-        setActiveSession(session);
-        setIsOpen(true);
-      } else if (session && session.endsAt <= Date.now()) {
-        // Session expired while popup closed
-        setActiveFocusSession(null);
-      }
-    });
+    let cancelled = false;
 
-    // Listen for storage changes in case background script clears it
-    const listener = (changes: any) => {
-      if (changes.screentrack_active_focus_session) {
-        setActiveSession(changes.screentrack_active_focus_session.newValue || null);
-      }
+    const applySession = (session: ActiveFocusSession | null | undefined) => {
+      if (cancelled) return;
+      const live = session && session.endsAt > Date.now() ? session : null;
+      setActiveSession(live);
     };
-    browser.storage.local.onChanged.addListener(listener);
-    return () => browser.storage.local.onChanged.removeListener(listener);
+
+    const refresh = () => {
+      getActiveFocusSession()
+        .then((session) => {
+          if (cancelled) return;
+          if (session && session.endsAt > Date.now()) {
+            applySession(session);
+            setIsOpen(true);
+          } else if (session && session.endsAt <= Date.now()) {
+            // Session expired while popup closed
+            setActiveFocusSession(null).catch(console.error);
+            applySession(null);
+          } else {
+            applySession(null);
+          }
+        })
+        .catch(console.error);
+    };
+
+    // Load initial state
+    refresh();
+
+    // Keep in sync when Focus Mode is started/ended from the dashboard bridge,
+    // the background alarm, or another extension page. Listen to the global
+    // storage.onChanged event (works in every Chromium version) and also to
+    // the explicit background broadcast for immediate updates.
+    const storageListener = (changes: Record<string, { newValue?: unknown }>, areaName?: string) => {
+      if (areaName && areaName !== 'local') return;
+      const change = changes[STORAGE_KEYS.ACTIVE_FOCUS_SESSION];
+      if (!change) return;
+      applySession(change.newValue as ActiveFocusSession | null | undefined);
+    };
+    browser.storage.onChanged.addListener(storageListener);
+
+    const messageListener = (message: any) => {
+      if (message?.type !== FOCUS_STATE_CHANGED) return;
+      applySession(message.active as ActiveFocusSession | null | undefined);
+    };
+    browser.runtime.onMessage.addListener(messageListener);
+
+    const onFocus = () => refresh();
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      cancelled = true;
+      browser.storage.onChanged.removeListener(storageListener);
+      browser.runtime.onMessage.removeListener(messageListener);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -104,24 +149,31 @@ export function FocusPanel() {
   };
 
   const endEarly = async () => {
-    if (!activeSession) return;
+    const session = activeSession;
+    if (!session) return;
 
-    // Save as partial completion
-    const endedAt = Date.now();
-    const startedAt = activeSession.endsAt - (activeSession.durationMinutes * 60 * 1000);
-
-    await saveFocusSession({
-      id: crypto.randomUUID(),
-      startedAt,
-      endedAt,
-      plannedDurationMinutes: activeSession.durationMinutes,
-      completedFully: false,
-      synced: false,
-    });
-
-    await setActiveFocusSession(null);
+    // Clear the active session first so ending Focus Mode always succeeds,
+    // even if saving the partial record below fails.
     await browser.alarms.clear(ALARM_NAMES.FOCUS_END);
+    await setActiveFocusSession(null);
     setActiveSession(null);
+
+    try {
+      // Save as partial completion
+      const endedAt = Date.now();
+      const startedAt = session.endsAt - (session.durationMinutes * 60 * 1000);
+
+      await saveFocusSession({
+        id: crypto.randomUUID(),
+        startedAt,
+        endedAt,
+        plannedDurationMinutes: session.durationMinutes,
+        completedFully: false,
+        synced: false,
+      });
+    } catch (err) {
+      console.warn('[ScreenTrack] Could not save partial focus session:', err);
+    }
 
     // Sync the partial focus session right away
     runAllSyncTasks().catch((err) => console.error('[ScreenTrack] Focus sync failed:', err));
@@ -196,7 +248,7 @@ export function FocusPanel() {
                     className="w-20 px-2 py-1 text-xs rounded-md bg-surface-800 border border-surface-700/60 text-surface-100
                                focus:outline-none focus:ring-2 focus:ring-accent-500/40"
                   />
-                  <span className="text-[11px] text-surface-500">min ({MIN_DURATION}–{MAX_DURATION})</span>
+                  <span className="text-[11px] text-surface-500">min ({MIN_DURATION}-{MAX_DURATION})</span>
                 </div>
                 {!isValidDuration && (
                   <p className="text-[11px] text-red-400 mt-1">Enter a duration between {MIN_DURATION} and {MAX_DURATION} minutes.</p>
@@ -206,28 +258,42 @@ export function FocusPanel() {
               <div>
                 <label className="text-xs font-medium text-surface-400 block mb-2">Block Categories</label>
                 <div className="flex flex-wrap gap-2">
-                  {categories.map(cat => (
-                    <button
-                      key={cat}
-                      onClick={() => toggleCategory(cat)}
-                      className={`px-2.5 py-1 text-xs rounded-md transition-colors ${
-                        selectedCategories.includes(cat)
-                          ? 'bg-surface-200 text-surface-900 font-semibold'
-                          : 'bg-surface-800 text-surface-400 hover:bg-surface-700'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
+                  {categories.map(cat => {
+                    const selected = selectedCategories.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        onClick={() => toggleCategory(cat)}
+                        className={`px-2.5 py-1 text-xs rounded-md transition-colors ${
+                          selected
+                            ? 'bg-accent-500 text-white font-semibold shadow-sm shadow-accent-500/25'
+                            : 'bg-surface-800 text-surface-400 hover:bg-surface-700'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <button
                 onClick={startSession}
                 disabled={selectedCategories.length === 0 || !isValidDuration}
-                className="w-full mt-2 py-2.5 bg-white text-surface-950 hover:bg-surface-200 disabled:opacity-50 disabled:cursor-not-allowed font-semibold rounded-lg shadow-sm transition-colors"
+                className="group relative w-full mt-2 py-2.5 px-4 isolate overflow-hidden font-semibold rounded-lg shadow-sm transition-colors border border-surface-700/60 hover:border-accent-500/40 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-surface-800 text-white"
               >
-                Start Focus Session
+                {/* Liquid fill animation layers (same effect as Connect with Google) */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-1/2 top-[110%] -z-10 aspect-square w-[200%] -translate-x-1/2 transition-all duration-[800ms] ease-in-out group-hover:-top-[65%] group-focus-visible:-top-[65%] group-active:-top-[60%] motion-reduce:transition-none"
+                >
+                  <span className="absolute inset-0 animate-[spin_5s_linear_infinite] rounded-[40%] bg-accent-500/40 mix-blend-screen motion-reduce:animate-none" />
+                  <span className="absolute inset-0 animate-[spin_7s_linear_infinite_reverse] rounded-[45%] bg-accent-600/80 motion-reduce:animate-none" />
+                  <span className="absolute inset-0 animate-[spin_6s_linear_infinite] rounded-[35%] bg-accent-600 motion-reduce:animate-none" />
+                </span>
+                <span className="relative z-10 flex items-center justify-center gap-2">
+                  Start Focus Session
+                </span>
               </button>
             </div>
           )}

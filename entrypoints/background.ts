@@ -20,6 +20,7 @@ import {
   type TrackingSession,
   type TrackingStateResponse,
   ALARM_NAMES,
+  FOCUS_STATE_CHANGED,
   STORAGE_KEYS,
 } from '@/utils/types';
 import { detectBrowser } from '@/utils/browser-detect';
@@ -432,6 +433,20 @@ export default defineBackground(() => {
 
   // ---- Focus Mode control (also used by the web dashboard bridge) ----
 
+  /** Tell extension pages (popup/options) that the active Focus Mode state changed. */
+  function broadcastFocusState(active: ActiveFocusSession | null): void {
+    try {
+      const result = browser.runtime.sendMessage({ type: FOCUS_STATE_CHANGED, active });
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => {
+          // No extension page is listening; storage.onChanged still covers them.
+        });
+      }
+    } catch {
+      // Ignore broadcast failures.
+    }
+  }
+
   /** Current active focus session, finalizing it first if its timer already elapsed. */
   async function getActiveFocusState(): Promise<ActiveFocusSession | null> {
     await ready;
@@ -475,6 +490,7 @@ export default defineBackground(() => {
       await setActiveFocusSession(session);
       await browser.alarms.create(ALARM_NAMES.FOCUS_END, { when: endsAt });
       await updateBadge();
+      broadcastFocusState(session);
       return session;
     });
   }
@@ -484,24 +500,30 @@ export default defineBackground(() => {
     await ready;
     await enqueue(async () => {
       const session = await getActiveFocusSession();
+      // Clear the active state first so cancellation always succeeds, even if
+      // persisting the partial record below fails.
       await browser.alarms.clear(ALARM_NAMES.FOCUS_END);
-      if (!session) {
-        await updateBadge();
-        return;
-      }
-
-      const endedAt = Date.now();
-      const startedAt = session.endsAt - session.durationMinutes * 60 * 1000;
-      await saveFocusSession({
-        id: crypto.randomUUID(),
-        startedAt,
-        endedAt,
-        plannedDurationMinutes: session.durationMinutes,
-        completedFully: false,
-        synced: false,
-      });
       await setActiveFocusSession(null);
       await updateBadge();
+      broadcastFocusState(null);
+
+      if (!session) return;
+
+      try {
+        const endedAt = Date.now();
+        const startedAt = session.endsAt - session.durationMinutes * 60 * 1000;
+        await saveFocusSession({
+          id: crypto.randomUUID(),
+          startedAt,
+          endedAt,
+          plannedDurationMinutes: session.durationMinutes,
+          completedFully: false,
+          synced: false,
+        });
+      } catch (err) {
+        console.warn('[ScreenTrack] Could not save partial focus session:', err);
+      }
+
       runAllSyncTasks().catch((err) => console.error('[ScreenTrack] Focus sync failed:', err));
     });
   }
@@ -746,8 +768,10 @@ export default defineBackground(() => {
   });
 
   // Update badge when focus mode starts/ends from the popup, and keep paused
-  // state in sync across split regular/incognito workers.
-  browser.storage.local.onChanged.addListener((changes) => {
+  // state in sync across split regular/incognito workers. Use the global
+  // storage.onChanged event with areaName so it works in every Chromium build.
+  browser.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local') return;
     if (changes[STORAGE_KEYS.ACTIVE_FOCUS_SESSION]) {
       updateBadge().catch(console.error);
     }
@@ -851,19 +875,25 @@ export default defineBackground(() => {
     const focusSession = await getActiveFocusSession();
     if (!focusSession) return;
 
+    // Clear the active state first so an expired session never keeps blocking.
+    await setActiveFocusSession(null);
+    broadcastFocusState(null);
+
     const endedAt = Date.now();
     const startedAt = focusSession.endsAt - focusSession.durationMinutes * 60 * 1000;
 
-    await saveFocusSession({
-      id: crypto.randomUUID(),
-      startedAt,
-      endedAt,
-      plannedDurationMinutes: focusSession.durationMinutes,
-      completedFully: true,
-      synced: false,
-    });
-
-    await setActiveFocusSession(null);
+    try {
+      await saveFocusSession({
+        id: crypto.randomUUID(),
+        startedAt,
+        endedAt,
+        plannedDurationMinutes: focusSession.durationMinutes,
+        completedFully: true,
+        synced: false,
+      });
+    } catch (err) {
+      console.warn('[ScreenTrack] Could not save completed focus session:', err);
+    }
 
     // Send a notification (include a break reminder)
     browser.notifications.create({

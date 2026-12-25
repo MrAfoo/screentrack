@@ -22,6 +22,9 @@ export default defineContentScript({
     'https://screentrack-code.vercel.app/*',
     'https://screentrack-desktop.vercel.app/*',
   ],
+  // Listen from document_start so the dashboard's Focus button gets an answer
+  // as soon as the page becomes interactive.
+  runAt: 'document_start',
 
   main() {
     window.addEventListener('message', (event) => {
@@ -88,18 +91,38 @@ export default defineContentScript({
         );
       };
 
-      let request: Promise<any>;
-      if (data.type === 'SCREENTRACK_GET_FOCUS_STATE') {
-        request = browser.runtime.sendMessage({ type: 'GET_FOCUS_STATE' });
-      } else if (data.type === 'SCREENTRACK_START_FOCUS') {
-        request = browser.runtime.sendMessage({
-          type: 'START_FOCUS_SESSION',
-          durationMinutes: data.durationMinutes,
-          blockedCategories: data.blockedCategories,
-          blockedDomains: data.blockedDomains,
+      // An old content script left behind after the extension was reloaded has
+      // no valid runtime. Tell the page to refresh instead of throwing.
+      if (!browser.runtime?.id) {
+        reply({
+          success: false,
+          active: null,
+          error: 'ScreenTrack was updated. Refresh this page to reconnect to the extension.',
         });
-      } else {
-        request = browser.runtime.sendMessage({ type: 'END_FOCUS_SESSION' });
+        return;
+      }
+
+      let request: Promise<any>;
+      try {
+        if (data.type === 'SCREENTRACK_GET_FOCUS_STATE') {
+          request = browser.runtime.sendMessage({ type: 'GET_FOCUS_STATE' });
+        } else if (data.type === 'SCREENTRACK_START_FOCUS') {
+          request = browser.runtime.sendMessage({
+            type: 'START_FOCUS_SESSION',
+            durationMinutes: data.durationMinutes,
+            blockedCategories: data.blockedCategories,
+            blockedDomains: data.blockedDomains,
+          });
+        } else {
+          request = browser.runtime.sendMessage({ type: 'END_FOCUS_SESSION' });
+        }
+      } catch (err: any) {
+        reply({
+          success: false,
+          active: null,
+          error: err?.message || 'ScreenTrack extension is not available. Refresh this page.',
+        });
+        return;
       }
 
       request
@@ -114,7 +137,7 @@ export default defineContentScript({
           reply({
             success: false,
             active: null,
-            error: err?.message || 'Focus Mode request failed',
+            error: err?.message || 'Focus Mode request failed. Refresh this page to reconnect.',
           });
         });
     });
