@@ -16,6 +16,7 @@
 import { browser } from 'wxt/browser';
 import {
   type ActiveSession,
+  type ActiveFocusSession,
   type TrackingSession,
   type TrackingStateResponse,
   ALARM_NAMES,
@@ -429,6 +430,82 @@ export default defineBackground(() => {
     });
   }
 
+  // ---- Focus Mode control (also used by the web dashboard bridge) ----
+
+  /** Current active focus session, finalizing it first if its timer already elapsed. */
+  async function getActiveFocusState(): Promise<ActiveFocusSession | null> {
+    await ready;
+    const session = await getActiveFocusSession();
+    if (!session) return null;
+    if (session.endsAt <= Date.now()) {
+      await enqueue(() => handleFocusEndAlarm());
+      return null;
+    }
+    return session;
+  }
+
+  /** Start (or replace) a focus session with the given duration and blocked targets. */
+  async function startFocusSession(message: {
+    durationMinutes?: unknown;
+    blockedCategories?: unknown;
+    blockedDomains?: unknown;
+  }): Promise<ActiveFocusSession> {
+    await ready;
+    const durationMinutes = Math.round(Number(message.durationMinutes));
+    if (!Number.isFinite(durationMinutes) || durationMinutes < 5 || durationMinutes > 180) {
+      throw new Error('Duration must be between 5 and 180 minutes');
+    }
+    const blockedCategories = Array.isArray(message.blockedCategories)
+      ? message.blockedCategories.filter((c): c is string => typeof c === 'string')
+      : ['Social', 'Entertainment'];
+    const blockedDomains = Array.isArray(message.blockedDomains)
+      ? message.blockedDomains.filter((d): d is string => typeof d === 'string')
+      : [];
+
+    const endsAt = Date.now() + durationMinutes * 60 * 1000;
+    const session: ActiveFocusSession = {
+      endsAt,
+      blockedCategories,
+      blockedDomains,
+      durationMinutes,
+    };
+
+    return enqueue(async () => {
+      await browser.alarms.clear(ALARM_NAMES.FOCUS_END);
+      await setActiveFocusSession(session);
+      await browser.alarms.create(ALARM_NAMES.FOCUS_END, { when: endsAt });
+      await updateBadge();
+      return session;
+    });
+  }
+
+  /** End the active focus session early and record it as partially completed. */
+  async function endFocusSessionEarly(): Promise<void> {
+    await ready;
+    await enqueue(async () => {
+      const session = await getActiveFocusSession();
+      await browser.alarms.clear(ALARM_NAMES.FOCUS_END);
+      if (!session) {
+        await updateBadge();
+        return;
+      }
+
+      const endedAt = Date.now();
+      const startedAt = session.endsAt - session.durationMinutes * 60 * 1000;
+      await saveFocusSession({
+        id: crypto.randomUUID(),
+        startedAt,
+        endedAt,
+        plannedDurationMinutes: session.durationMinutes,
+        completedFully: false,
+        synced: false,
+      });
+      await setActiveFocusSession(null);
+      await updateBadge();
+      runAllSyncTasks().catch((err) => console.error('[ScreenTrack] Focus sync failed:', err));
+    });
+  }
+
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'ACTIVITY_HEARTBEAT') {
       handleHeartbeat(message, sender).catch((err) =>
@@ -465,6 +542,30 @@ export default defineBackground(() => {
       handleGrantOverride(message.domain).then(
         () => sendResponse({ success: true }),
         (err) => sendResponse({ success: false, error: err.message }),
+      );
+      return true;
+    }
+
+    if (message?.type === 'GET_FOCUS_STATE') {
+      getActiveFocusState().then(
+        (active) => sendResponse({ success: true, active }),
+        (err) => sendResponse({ success: false, active: null, error: err?.message }),
+      );
+      return true;
+    }
+
+    if (message?.type === 'START_FOCUS_SESSION') {
+      startFocusSession(message).then(
+        (active) => sendResponse({ success: true, active }),
+        (err) => sendResponse({ success: false, error: err?.message }),
+      );
+      return true;
+    }
+
+    if (message?.type === 'END_FOCUS_SESSION') {
+      endFocusSessionEarly().then(
+        () => sendResponse({ success: true, active: null }),
+        (err) => sendResponse({ success: false, error: err?.message }),
       );
       return true;
     }

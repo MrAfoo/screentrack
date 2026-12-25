@@ -56,5 +56,67 @@ export default defineContentScript({
           );
         });
     });
+
+    // Focus Mode control from the dashboard. The web page asks the content
+    // script to start/stop/query the extension's active focus session; the
+    // content script relays to the background worker and posts back a reply
+    // tagged with the caller's requestId.
+    window.addEventListener('message', (event) => {
+      if (event.source !== window) return;
+      if (!isAllowedOrigin(event.origin)) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
+      if (
+        data.type !== 'SCREENTRACK_GET_FOCUS_STATE' &&
+        data.type !== 'SCREENTRACK_START_FOCUS' &&
+        data.type !== 'SCREENTRACK_END_FOCUS'
+      ) {
+        return;
+      }
+
+      const replyOrigin = event.origin;
+      const requestId = typeof data.requestId === 'string' ? data.requestId : '';
+
+      const reply = (payload: Record<string, unknown>) => {
+        window.postMessage(
+          {
+            type: 'SCREENTRACK_FOCUS_RESPONSE',
+            requestId,
+            ...payload,
+          },
+          replyOrigin,
+        );
+      };
+
+      let request: Promise<any>;
+      if (data.type === 'SCREENTRACK_GET_FOCUS_STATE') {
+        request = browser.runtime.sendMessage({ type: 'GET_FOCUS_STATE' });
+      } else if (data.type === 'SCREENTRACK_START_FOCUS') {
+        request = browser.runtime.sendMessage({
+          type: 'START_FOCUS_SESSION',
+          durationMinutes: data.durationMinutes,
+          blockedCategories: data.blockedCategories,
+          blockedDomains: data.blockedDomains,
+        });
+      } else {
+        request = browser.runtime.sendMessage({ type: 'END_FOCUS_SESSION' });
+      }
+
+      request
+        .then((response) => {
+          reply({
+            success: Boolean(response?.success),
+            active: response?.active ?? null,
+            error: response?.error,
+          });
+        })
+        .catch((err) => {
+          reply({
+            success: false,
+            active: null,
+            error: err?.message || 'Focus Mode request failed',
+          });
+        });
+    });
   },
 });
